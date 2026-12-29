@@ -25,6 +25,7 @@ import { useStore } from "@/lib/store";
 
 // Import proper API URL function
 import { getApiUrl } from '@/lib/api';
+import { AuthImage } from './auth-image';
 
 // Helper to get auth headers
 const getAuthHeaders = (): HeadersInit => {
@@ -778,8 +779,7 @@ export function ImageEditor({ image, onClose, onSave }: ImageEditorProps) {
                 onMouseUp={handleCropMouseUp}
                 onMouseLeave={() => isCropping && handleCropMouseUp()}
               >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
+                <AuthImage
                   ref={imageRef}
                   src={imageSrc}
                   alt={image.originalFilename}
@@ -790,6 +790,7 @@ export function ImageEditor({ image, onClose, onSave }: ImageEditorProps) {
                   style={{ filter: getCssFilters(), transform: getCssTransform() }}
                   draggable={false}
                   onLoad={updateImageRect}
+                  onError={() => toast.error("Failed to load image")}
                 />
                 
                 {/* Crop overlay - positioned relative to image */}

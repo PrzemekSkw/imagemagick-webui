@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, update
+from sqlalchemy import select
 from datetime import datetime
 from pathlib import Path
 import zipfile
@@ -15,6 +15,7 @@ import io
 import mimetypes
 
 from app.core.database import get_db
+from app.core.ownership import get_accessible_job
 from app.core.security import get_current_user_or_enforce
 from app.models.user import User
 from app.models.job import Job, JobStatus
@@ -150,13 +151,7 @@ async def get_job(
     current_user: Optional[User] = Depends(get_current_user_or_enforce)
 ):
     """Get job details"""
-    query = select(Job).where(Job.job_id == job_id)
-    
-    result = await db.execute(query)
-    job = result.scalar_one_or_none()
-    
-    if not job:
-        raise HTTPException(status_code=404, detail="Job not found")
+    job = await get_accessible_job(db, job_id, current_user)
     
     # Update status from RQ
     rq_status = queue_service.get_job_status(job_id)
@@ -169,7 +164,8 @@ async def get_job(
                 job.output_files = output_files
                 
                 # Create Image records for processed files if not already created
-                user_id = current_user.id if current_user else None
+                # Results belong to whoever started the job, not to whoever polls it
+                user_id = job.user_id
                 for output_path in output_files:
                     # Check if Image record already exists for this path
                     existing = await db.execute(
@@ -244,13 +240,7 @@ async def cancel_job(
     current_user: Optional[User] = Depends(get_current_user_or_enforce)
 ):
     """Cancel a pending job"""
-    query = select(Job).where(Job.job_id == job_id)
-    
-    result = await db.execute(query)
-    job = result.scalar_one_or_none()
-    
-    if not job:
-        raise HTTPException(status_code=404, detail="Job not found")
+    job = await get_accessible_job(db, job_id, current_user)
     
     if job.status not in [JobStatus.PENDING, JobStatus.PROCESSING]:
         raise HTTPException(
@@ -276,13 +266,7 @@ async def download_job_results(
     current_user: Optional[User] = Depends(get_current_user_or_enforce)
 ):
     """Download job results - single file or ZIP for multiple files"""
-    query = select(Job).where(Job.job_id == job_id)
-    
-    result = await db.execute(query)
-    job = result.scalar_one_or_none()
-    
-    if not job:
-        raise HTTPException(status_code=404, detail="Job not found")
+    job = await get_accessible_job(db, job_id, current_user)
     
     if job.status != JobStatus.COMPLETED:
         raise HTTPException(status_code=400, detail="Job not completed")
@@ -344,15 +328,9 @@ async def download_single_file(
     current_user: Optional[User] = Depends(get_current_user_or_enforce)
 ):
     """Download a single output file from job"""
-    query = select(Job).where(Job.job_id == job_id)
+    job = await get_accessible_job(db, job_id, current_user)
     
-    result = await db.execute(query)
-    job = result.scalar_one_or_none()
-    
-    if not job:
-        raise HTTPException(status_code=404, detail="Job not found")
-    
-    if not job.output_files or index >= len(job.output_files):
+    if not job.output_files or not 0 <= index < len(job.output_files):
         raise HTTPException(status_code=404, detail="File not found")
     
     file_path = job.output_files[index]
@@ -374,16 +352,7 @@ async def delete_job(
     current_user: Optional[User] = Depends(get_current_user_or_enforce)
 ):
     """Delete job and its output files"""
-    query = select(Job).where(Job.job_id == job_id)
-    
-    if current_user:
-        query = query.where(Job.user_id == current_user.id)
-    
-    result = await db.execute(query)
-    job = result.scalar_one_or_none()
-    
-    if not job:
-        raise HTTPException(status_code=404, detail="Job not found")
+    job = await get_accessible_job(db, job_id, current_user)
     
     # Delete output files
     if job.output_files:
