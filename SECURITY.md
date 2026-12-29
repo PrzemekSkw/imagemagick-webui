@@ -18,7 +18,7 @@ We take security seriously. If you discover a security vulnerability, please fol
 
 ### Do
 
-1. **Email us** at security@example.com (replace with your actual security email)
+1. **Report it privately on GitHub**: open the [Security tab](https://github.com/PrzemekSkw/imagemagick-webui/security/advisories/new) and choose "Report a vulnerability"
 2. **Include details**:
    - Type of vulnerability
    - Steps to reproduce
@@ -96,7 +96,7 @@ We take security seriously. If you discover a security vulnerability, please fol
 
 We thank the following researchers for responsibly disclosing vulnerabilities:
 
-*No vulnerabilities reported yet.*
+- [Ahmad Mubarak Alanazi](https://0x4161.github.io): missing access control on image and job routes
 
 ---
 
