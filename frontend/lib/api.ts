@@ -150,13 +150,19 @@ export const imagesApi = {
     return data;
   },
   
-  // Dynamic URL for image src
+  // Fetch a private file (image, thumbnail, preview) with the auth header
+  getBlob: async (url: string, signal?: AbortSignal): Promise<Blob> => {
+    const { data } = await api.get(url, { responseType: 'blob', signal });
+    return data;
+  },
+  
+  // Dynamic URL for image, load it with getBlob / <AuthImage>
   get: (imageId: number) => {
     const apiUrl = getApiUrl();
     return `${apiUrl}/api/images/${imageId}`;
   },
   
-  // Dynamic URL for thumbnail src
+  // Dynamic URL for thumbnail, load it with getBlob / <AuthImage>
   getThumbnail: (imageId: number) => {
     const apiUrl = getApiUrl();
     return `${apiUrl}/api/images/${imageId}/thumbnail`;

@@ -43,6 +43,7 @@ limits>=5.8.0,<6.0.0
 # Testing (compatible versions)
 pytest>=9.1.1,<10.0.0
 pytest-asyncio>=1.4.0,<1.5.0
+aiosqlite>=0.20.0,<1.0.0
 
 # Utilities
 python-dotenv>=1.2.2,<2.0.0

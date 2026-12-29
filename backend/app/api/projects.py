@@ -10,6 +10,7 @@ from sqlalchemy import select, func
 from datetime import datetime
 
 from app.core.database import get_db
+from app.core.ownership import accessible_by, get_accessible_images
 from app.core.security import get_current_user, get_current_user_or_enforce
 from app.models.user import User
 from app.models.project import Project
@@ -257,16 +258,11 @@ async def add_images_to_project(
         raise HTTPException(status_code=404, detail="Project not found")
     
     # Update images
-    images_query = select(Image).where(Image.id.in_(data.image_ids))
-    images_result = await db.execute(images_query)
-    images = images_result.scalars().all()
+    images = await get_accessible_images(db, data.image_ids, current_user)
     
-    updated = 0
     for image in images:
-        # Only update if user owns the image or it's anonymous
-        if image.user_id is None or image.user_id == current_user.id:
-            image.project_id = project_id
-            updated += 1
+        image.project_id = project_id
+    updated = len(images)
     
     project.updated_at = datetime.utcnow()
     await db.commit()
@@ -281,15 +277,11 @@ async def remove_images_from_project(
     current_user: User = Depends(get_current_user)
 ):
     """Remove images from their projects"""
-    images_query = select(Image).where(Image.id.in_(data.image_ids))
-    images_result = await db.execute(images_query)
-    images = images_result.scalars().all()
+    images = await get_accessible_images(db, data.image_ids, current_user)
     
-    updated = 0
     for image in images:
-        if image.user_id is None or image.user_id == current_user.id:
-            image.project_id = None
-            updated += 1
+        image.project_id = None
+    updated = len(images)
     
     await db.commit()
     
@@ -316,7 +308,8 @@ async def get_project_images(
     
     # Get images
     images_query = select(Image).where(
-        Image.project_id == project_id
+        Image.project_id == project_id,
+        accessible_by(Image, current_user)
     ).order_by(Image.created_at.desc())
     
     images_result = await db.execute(images_query)

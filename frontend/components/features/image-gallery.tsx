@@ -33,6 +33,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { toast } from 'sonner';
+import { AuthImage } from './auth-image';
 import { ImageEditor } from './image-editor';
 
 interface ImageCardProps {
@@ -72,11 +73,10 @@ function ImageCard({ image, selected, onToggle, onDelete, onPreview, onEdit }: I
           <FileText className="h-12 w-12 text-red-500" />
         </div>
       ) : !imgError ? (
-        <img
+        <AuthImage
           src={currentUrl}
           alt={image.originalFilename}
           className="absolute inset-0 h-full w-full object-cover" style={{ backgroundImage: "linear-gradient(45deg, #e0e0e0 25%, transparent 25%), linear-gradient(-45deg, #e0e0e0 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #e0e0e0 75%), linear-gradient(-45deg, transparent 75%, #e0e0e0 75%)", backgroundSize: "16px 16px", backgroundPosition: "0 0, 0 8px, 8px -8px, -8px 0px" }}
-          loading="lazy"
           onError={() => {
             if (!useFallback) {
               // Try fallback URL (full image)
@@ -311,8 +311,7 @@ export function ImageGallery() {
       if (validIds.length === 1) {
         const imageId = validIds[0];
         const image = images.find(img => img.id === imageId);
-        const response = await fetch(imagesApi.get(imageId));
-        const blob = await response.blob();
+        const blob = await imagesApi.getBlob(imagesApi.get(imageId));
         
         const url = window.URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -518,7 +517,7 @@ export function ImageGallery() {
                       <FileText className="h-24 w-24 text-red-500" />
                     </div>
                   ) : (
-                    <img
+                    <AuthImage
                       src={imagesApi.get(previewImage.id)}
                       alt={previewImage.originalFilename}
                       className="absolute inset-0 h-full w-full object-contain"

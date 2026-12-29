@@ -8,13 +8,13 @@ from typing import List, Dict, Optional, Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
 from datetime import datetime
 import uuid
 
 from app.core.database import get_db
 from app.core.security import get_current_user_or_enforce
 from app.core.config import settings
+from app.core.ownership import get_accessible_image, get_accessible_images
 from app.core.paths import validate_path
 from app.models.user import User
 from app.models.image import Image
@@ -121,12 +121,7 @@ async def process_operation(
     user_id = current_user.id if current_user else None
     
     # Get image records
-    query = select(Image).where(Image.id.in_(request.image_ids))
-    result = await db.execute(query)
-    images = result.scalars().all()
-    
-    if not images:
-        raise HTTPException(status_code=404, detail="No images found")
+    images = await get_accessible_images(db, request.image_ids, current_user)
     
     # Get file paths
     input_files = [img.file_path for img in images]
@@ -206,12 +201,7 @@ async def process_raw(
         )
     
     # Get image records
-    query = select(Image).where(Image.id.in_(request.image_ids))
-    result = await db.execute(query)
-    images = result.scalars().all()
-    
-    if not images:
-        raise HTTPException(status_code=404, detail="No images found")
+    images = await get_accessible_images(db, request.image_ids, current_user)
     
     input_files = [img.file_path for img in images]
     
@@ -425,12 +415,7 @@ async def live_preview(
     
     try:
         # Get image record
-        query = select(Image).where(Image.id == request.image_id)
-        result = await db.execute(query)
-        image = result.scalar_one_or_none()
-        
-        if not image:
-            raise HTTPException(status_code=404, detail="Image not found")
+        image = await get_accessible_image(db, request.image_id, current_user)
         
         from pathlib import Path
         if not Path(image.file_path).exists():
@@ -489,12 +474,7 @@ async def remove_background(
             detail="AI background removal service is not available"
         )
     
-    query = select(Image).where(Image.id.in_(request.image_ids))
-    result = await db.execute(query)
-    images = result.scalars().all()
-    
-    if not images:
-        raise HTTPException(status_code=404, detail="No images found")
+    images = await get_accessible_images(db, request.image_ids, current_user)
     
     input_files = [img.file_path for img in images]
     
@@ -553,12 +533,7 @@ async def remove_background_single(
     if not await ai_service.is_available():
         raise HTTPException(status_code=503, detail="AI service not available")
     
-    query = select(Image).where(Image.id == request.image_id)
-    result = await db.execute(query)
-    image = result.scalar_one_or_none()
-    
-    if not image:
-        raise HTTPException(status_code=404, detail="Image not found")
+    image = await get_accessible_image(db, request.image_id, current_user)
     
     job_id = f"bg_removal_{uuid.uuid4().hex}"
     
@@ -616,12 +591,7 @@ async def remove_background_sync(
         logger.error("AI service not available")
         raise HTTPException(status_code=503, detail="AI service not available")
     
-    query = select(Image).where(Image.id == request.image_id)
-    result = await db.execute(query)
-    image = result.scalar_one_or_none()
-    
-    if not image:
-        raise HTTPException(status_code=404, detail="Image not found")
+    image = await get_accessible_image(db, request.image_id, current_user)
     
     validated_input_path = validate_path(image.file_path)
     logger.info(f"Validated image path: {validated_input_path}")
@@ -714,18 +684,11 @@ async def upscale_image(
     logger = logging.getLogger(__name__)
     logger.info(f"Upscale request: image_id={request.image_id}, scale={request.scale}, method={request.method}")
     
-    result = await db.execute(select(Image).where(Image.id == request.image_id))
-    image = result.scalar_one_or_none()
-    
-    if not image:
-        logger.error(f"Image not found: {request.image_id}")
-        raise HTTPException(status_code=404, detail="Image not found")
+    image = await get_accessible_image(db, request.image_id, current_user)
     
     logger.info(f"Found image: {image.file_path}")
     
     user_id = current_user.id if current_user else None
-    if image.user_id and image.user_id != user_id:
-        raise HTTPException(status_code=403, detail="Not authorized")
     
     output_path = await file_service.get_processed_path(
         f"upscale_{request.scale}x_{image.stored_filename}",
@@ -844,12 +807,7 @@ async def process_sync(
     user_id = current_user.id if current_user else None
     
     # Get image
-    query = select(Image).where(Image.id == request.image_id)
-    result = await db.execute(query)
-    image = result.scalar_one_or_none()
-    
-    if not image:
-        raise HTTPException(status_code=404, detail="Image not found")
+    image = await get_accessible_image(db, request.image_id, current_user)
     
     # Validate file path
     validated_input_path = validate_path(image.file_path)
@@ -991,12 +949,7 @@ async def download_direct(
     
     user_id = current_user.id if current_user else None
     
-    query = select(Image).where(Image.id == request.image_id)
-    result = await db.execute(query)
-    image = result.scalar_one_or_none()
-    
-    if not image:
-        raise HTTPException(status_code=404, detail="Image not found")
+    image = await get_accessible_image(db, request.image_id, current_user)
     
     validated_input_path = validate_path(image.file_path)
     

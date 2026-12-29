@@ -12,14 +12,15 @@ from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File,
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, delete
+from sqlalchemy import select
 from pathlib import Path
 import zipfile
 import io
 import re
 from app.core.database import get_db
-from app.core.security import get_current_user, get_current_user_or_enforce, get_current_user_optional, get_current_user_optional
+from app.core.security import get_current_user_or_enforce
 from app.core.config import settings
+from app.core.ownership import get_accessible_image, get_accessible_images, get_own_project
 from app.core.paths import validate_path
 from app.models.user import User
 from app.models.image import Image
@@ -28,6 +29,9 @@ from app.services.imagemagick import imagemagick_service
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+# Private files: caches must not hand a stored copy to another visitor.
+PRIVATE_FILE_HEADERS = {"Cache-Control": "private, no-cache"}
 
 
 
@@ -174,21 +178,10 @@ async def list_images(
 async def get_image(
     image_id: int,
     db: AsyncSession = Depends(get_db),
-    current_user: Optional[User] = Depends(get_current_user_optional)
+    current_user: Optional[User] = Depends(get_current_user_or_enforce)
 ):
     """Get image file"""
-    query = select(Image).where(Image.id == image_id)
-    
-    if current_user:
-        query = query.where(
-            (Image.user_id == current_user.id) | (Image.user_id.is_(None))
-        )
-    
-    result = await db.execute(query)
-    image = result.scalar_one_or_none()
-    
-    if not image:
-        raise HTTPException(status_code=404, detail="Image not found")
+    image = await get_accessible_image(db, image_id, current_user)
     
     if not Path(image.file_path).exists():
         raise HTTPException(status_code=404, detail="Image file not found")
@@ -201,7 +194,8 @@ async def get_image(
     return FileResponse(
         image.file_path,
         media_type=image.mime_type,
-        filename=download_filename
+        filename=download_filename,
+        headers=PRIVATE_FILE_HEADERS
     )
 
 
@@ -209,22 +203,17 @@ async def get_image(
 async def get_thumbnail(
     image_id: int,
     db: AsyncSession = Depends(get_db),
-    current_user: Optional[User] = Depends(get_current_user_optional)
+    current_user: Optional[User] = Depends(get_current_user_or_enforce)
 ):
     """Get image thumbnail"""
-    query = select(Image).where(Image.id == image_id)
-    
-    result = await db.execute(query)
-    image = result.scalar_one_or_none()
-    
-    if not image:
-        raise HTTPException(status_code=404, detail="Image not found")
+    image = await get_accessible_image(db, image_id, current_user)
     
     # If thumbnail exists and file is there, return it
     if image.thumbnail_path and Path(image.thumbnail_path).exists():
         return FileResponse(
             image.thumbnail_path,
-            media_type="image/webp"
+            media_type="image/webp",
+            headers=PRIVATE_FILE_HEADERS
         )
     
     # For PDF without thumbnail, try to generate one on-the-fly
@@ -243,7 +232,8 @@ async def get_thumbnail(
             
             return FileResponse(
                 thumbnail_path,
-                media_type="image/webp"
+                media_type="image/webp",
+                headers=PRIVATE_FILE_HEADERS
             )
     
     raise HTTPException(status_code=404, detail="Thumbnail not found")
@@ -254,20 +244,14 @@ async def get_preview(
     image_id: int,
     page: int = 0,
     db: AsyncSession = Depends(get_db),
-    current_user: Optional[User] = Depends(get_current_user_optional)
+    current_user: Optional[User] = Depends(get_current_user_or_enforce)
 ):
     """
     Get preview of a file (especially for PDFs).
     For images, returns the original file.
     For PDFs, converts to PNG and returns.
     """
-    query = select(Image).where(Image.id == image_id)
-    
-    result = await db.execute(query)
-    image = result.scalar_one_or_none()
-    
-    if not image:
-        raise HTTPException(status_code=404, detail="Image not found")
+    image = await get_accessible_image(db, image_id, current_user)
     
     # Validate path is within allowed directories
     validated_path = validate_path(image.file_path)
@@ -292,7 +276,8 @@ async def get_preview(
         return FileResponse(
             validated_path,
             media_type=image.mime_type,
-            filename=image.original_filename
+            filename=image.original_filename,
+            headers=PRIVATE_FILE_HEADERS
         )
     
     # For PDF, generate preview
@@ -328,7 +313,8 @@ async def get_preview(
         return FileResponse(
             validated_preview,
             media_type="image/png",
-            filename=preview_filename
+            filename=preview_filename,
+            headers=PRIVATE_FILE_HEADERS
         )
     
     # Generate preview using pdftoppm with safe path quoting
@@ -351,7 +337,8 @@ async def get_preview(
             return FileResponse(
                 validated_preview,
                 media_type="image/png",
-                filename=preview_filename
+                filename=preview_filename,
+                headers=PRIVATE_FILE_HEADERS
             )
     except Exception as e:
         logger.exception(f"PDF preview generation failed: {e}")
@@ -372,7 +359,8 @@ async def get_preview(
             return FileResponse(
                 validated_preview,
                 media_type="image/png",
-                filename=preview_filename
+                filename=preview_filename,
+                headers=PRIVATE_FILE_HEADERS
             )
     except Exception as e:
         logger.exception(f"PDF preview fallback failed: {e}")
@@ -393,18 +381,7 @@ async def rename_image(
     current_user: Optional[User] = Depends(get_current_user_or_enforce)
 ):
     """Rename an image (change original_filename)"""
-    query = select(Image).where(Image.id == image_id)
-    
-    if current_user:
-        query = query.where(
-            (Image.user_id == current_user.id) | (Image.user_id.is_(None))
-        )
-    
-    result = await db.execute(query)
-    image = result.scalar_one_or_none()
-    
-    if not image:
-        raise HTTPException(status_code=404, detail="Image not found")
+    image = await get_accessible_image(db, image_id, current_user)
     
     # Validate new name
     new_name = request.new_name.strip()
@@ -435,13 +412,7 @@ async def get_image_info(
     current_user: Optional[User] = Depends(get_current_user_or_enforce)
 ):
     """Get detailed image metadata"""
-    query = select(Image).where(Image.id == image_id)
-    
-    result = await db.execute(query)
-    image = result.scalar_one_or_none()
-    
-    if not image:
-        raise HTTPException(status_code=404, detail="Image not found")
+    image = await get_accessible_image(db, image_id, current_user)
     
     return {
         "id": image.id,
@@ -465,16 +436,7 @@ async def delete_image(
     current_user: Optional[User] = Depends(get_current_user_or_enforce)
 ):
     """Delete an image"""
-    query = select(Image).where(Image.id == image_id)
-    
-    if current_user:
-        query = query.where(Image.user_id == current_user.id)
-    
-    result = await db.execute(query)
-    image = result.scalar_one_or_none()
-    
-    if not image:
-        raise HTTPException(status_code=404, detail="Image not found")
+    image = await get_accessible_image(db, image_id, current_user)
     
     # Delete files
     await file_service.delete_file(image.file_path)
@@ -495,13 +457,7 @@ async def download_images_as_zip(
     current_user: Optional[User] = Depends(get_current_user_or_enforce)
 ):
     """Download multiple images as ZIP"""
-    query = select(Image).where(Image.id.in_(image_ids))
-    
-    result = await db.execute(query)
-    images = result.scalars().all()
-    
-    if not images:
-        raise HTTPException(status_code=404, detail="No images found")
+    images = await get_accessible_images(db, image_ids, current_user)
     
     # Create ZIP in memory
     zip_buffer = io.BytesIO()
@@ -535,18 +491,11 @@ async def move_images_to_project(
     if not request.image_ids:
         raise HTTPException(status_code=400, detail="No images specified")
     
-    # Build query
-    query = select(Image).where(Image.id.in_(request.image_ids))
+    # The target project has to belong to the caller as well
+    if request.project_id is not None:
+        await get_own_project(db, request.project_id, current_user)
     
-    # If logged in, only allow moving own images
-    if current_user:
-        query = query.where(Image.user_id == current_user.id)
-    
-    result = await db.execute(query)
-    images = result.scalars().all()
-    
-    if not images:
-        raise HTTPException(status_code=404, detail="No images found")
+    images = await get_accessible_images(db, request.image_ids, current_user)
     
     # Update project_id for all images
     for image in images:
