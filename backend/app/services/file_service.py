@@ -15,6 +15,7 @@ from fastapi import UploadFile
 
 from app.core.config import settings
 from app.services.imagemagick import imagemagick_service
+from app.services.svg_check import is_self_contained_svg
 
 
 class FileService:
@@ -79,6 +80,9 @@ class FileService:
         
         if file_size > max_size:
             return False, f"File size exceeds {settings.max_upload_size_mb}MB limit", None
+        
+        if mime_type == "image/svg+xml" and not is_self_contained_svg(content):
+            return False, "SVG files that refer to other files are not allowed", None
         
         return True, "", mime_type
     
