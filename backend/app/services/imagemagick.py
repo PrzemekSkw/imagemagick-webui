@@ -77,20 +77,37 @@ class ImageMagickService:
     # abuse (arbitrary file read/write via -write, -draw 'image', @file, etc.).
     # Note: -limit is intentionally NOT here so a user cannot raise the memory /
     # time caps we prepend ourselves.
+    #
+    # Each flag maps to the number of values it takes. A word that is not the
+    # value of a flag would be read by ImageMagick as one more file name, so
+    # build_raw_argv() refuses it.
     ALLOWED_RAW_FLAGS = {
-        "-resize", "-crop", "-repage", "+repage", "-rotate", "-flip", "-flop",
-        "-transpose", "-transverse", "-quality", "-format", "-strip", "-thumbnail",
-        "-sample", "-scale", "-adaptive-resize", "-extent", "-trim", "-shave",
-        "-border", "-frame", "-blur", "-gaussian-blur", "-sharpen", "-unsharp",
-        "-emboss", "-edge", "-charcoal", "-sketch", "-colorspace", "-sepia-tone",
-        "-negate", "-modulate", "-brightness-contrast", "-colorize", "-tint",
-        "-gamma", "-level", "-auto-level", "-auto-gamma", "-normalize", "-enhance",
-        "-auto-orient", "-deskew", "-despeckle", "-median", "-depth", "-alpha",
-        "-background", "-flatten", "-density", "-gravity", "-pointsize", "-fill",
-        "-annotate", "-bordercolor", "-fuzz", "-transparent", "-monochrome",
-        "-contrast", "-equalize", "-type", "-compress", "-quantize", "-colors",
-        "-dither", "+dither", "-antialias", "+antialias", "-rotate",
+        **dict.fromkeys((
+            "+repage", "-flip", "-flop", "-transpose", "-transverse", "-strip",
+            "-trim", "-negate", "-auto-level", "-auto-gamma", "-normalize",
+            "-enhance", "-auto-orient", "-despeckle", "-flatten", "-monochrome",
+            "-contrast", "-equalize", "+dither", "-antialias", "+antialias",
+        ), 0),
+        **dict.fromkeys((
+            "-resize", "-crop", "-repage", "-rotate", "-quality", "-format",
+            "-thumbnail", "-sample", "-scale", "-adaptive-resize", "-extent",
+            "-shave", "-border", "-frame", "-blur", "-gaussian-blur", "-sharpen",
+            "-unsharp", "-emboss", "-edge", "-charcoal", "-sketch", "-colorspace",
+            "-sepia-tone", "-modulate", "-brightness-contrast", "-colorize",
+            "-tint", "-gamma", "-level", "-deskew", "-median", "-depth", "-alpha",
+            "-background", "-density", "-gravity", "-pointsize", "-fill",
+            "-bordercolor", "-fuzz", "-transparent", "-type", "-compress",
+            "-quantize", "-colors", "-dither",
+        ), 1),
+        "-annotate": 2,
     }
+
+    # Characters a flag value never needs, but a path, a coder prefix ("png:"),
+    # a wildcard, an @file reference or a %[...] escape does.
+    _RAW_VALUE_BLOCKLIST = re.compile(r"[/\\:*?\[\]{}~@]")
+    # The text of -annotate is drawn, not opened, so "12:30" or "a/b" is fine.
+    # Wildcards stay blocked: ImageMagick expands them in every argument.
+    _RAW_TEXT_BLOCKLIST = re.compile(r"[\\*?\[\]{}~@]")
 
     # A token is a flag only if it starts with - or + FOLLOWED BY a letter.
     # This keeps geometry like "+10+10" and negative numbers like "-5" as values.
@@ -449,6 +466,8 @@ class ImageMagickService:
         The list is executed with shell=False, so no shell metacharacter -
         newline, ;, &, |, $, >, backtick - can ever start a second command.
         Every token is additionally checked against a strict allowlist.
+        The only file names that can reach ImageMagick are input_path and
+        output_path; any other word must be the value of an allowed flag.
         Returns (argv, error_message); argv is empty when error_message is set.
         """
         magick_cmd = await self._get_magick_cmd()
@@ -469,19 +488,42 @@ class ImageMagickService:
         ]
 
         saw_input = saw_output = False
+        flag = ""
+        values_left = 0
         for token in tokens:
-            if token == "{input}":
-                argv.append(input_path)
-                saw_input = True
-                continue
-            if token == "{output}":
-                argv.append(output_path)
-                saw_output = True
+            # ImageMagick writes to the last file name it is given, so nothing
+            # may follow the output.
+            if saw_output:
+                return [], "{output} must be the last word of the command"
+
+            if token in ("{input}", "{output}"):
+                if values_left:
+                    return [], f"Missing value for {flag}"
+                if token == "{input}":
+                    argv.append(input_path)
+                    saw_input = True
+                else:
+                    argv.append(output_path)
+                    saw_output = True
                 continue
 
             ok, error = self._validate_raw_token(token)
             if not ok:
                 return [], error
+
+            if self._RAW_FLAG_RE.match(token):
+                if values_left:
+                    return [], f"Missing value for {flag}"
+                flag = token
+                values_left = self.ALLOWED_RAW_FLAGS[token]
+            else:
+                if not values_left:
+                    return [], f"Unexpected word in raw command: {token!r}"
+                is_text = flag == "-annotate" and values_left == 1
+                blocked = self._RAW_TEXT_BLOCKLIST if is_text else self._RAW_VALUE_BLOCKLIST
+                if not token or blocked.search(token):
+                    return [], f"Disallowed value for {flag}: {token!r}"
+                values_left -= 1
             argv.append(token)
 
         if not saw_input:

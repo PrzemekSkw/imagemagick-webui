@@ -112,8 +112,9 @@ COPY backend/ ./backend/
 RUN groupadd -r appuser && useradd -r -g appuser -m -d /home/appuser appuser
 
 # Create directories with proper permissions
+# The application code stays owned by root, so the server cannot change it.
 RUN mkdir -p /app/uploads /app/processed /tmp/imagemagick /tmp/numba_cache /tmp/matplotlib /home/appuser/.u2net && \
-    chown -R appuser:appuser /app /tmp/imagemagick /tmp/numba_cache /tmp/matplotlib /home/appuser
+    chown -R appuser:appuser /app/uploads /app/processed /tmp/imagemagick /tmp/numba_cache /tmp/matplotlib /home/appuser
 
 # Set HOME and U2NET paths
 ENV HOME=/home/appuser \

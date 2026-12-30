@@ -158,8 +158,7 @@ python3 -c "import secrets; print(secrets.token_hex(32))"
 **Update docker-compose.yml:**
 ```yaml
 environment:
-  - SECRET_KEY=your-generated-key-here
-  - JWT_SECRET=your-other-generated-key-here
+  - JWT_SECRET=  # output of the command above, or empty for an automatic key
 ```
 
 ---
@@ -247,8 +246,7 @@ example.com {
 
 ### Pre-deployment Checklist
 
-- [ ] Change `SECRET_KEY` to random 32+ character string
-- [ ] Change `JWT_SECRET` to random 32+ character string  
+- [ ] Leave `JWT_SECRET` empty (automatic key) or set it to the output of `openssl rand -hex 32`
 - [ ] Set `REQUIRE_LOGIN=true`
 - [ ] Set `ALLOW_REGISTRATION=false` after creating admin
 - [ ] Configure `ALLOWED_ORIGINS` with your domain

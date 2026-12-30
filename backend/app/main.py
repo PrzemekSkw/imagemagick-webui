@@ -15,7 +15,8 @@ from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 
 from app.core.config import settings
-from app.core.database import engine, Base
+from app.core.database import engine, Base, async_session_maker
+from app.core.jwt_secret import resolve_jwt_secret
 from app.api import auth, images, operations, queue, settings as settings_api, health, projects
 
 # Configure logging
@@ -35,6 +36,7 @@ async def lifespan(app: FastAPI):
     # Startup
     print("🚀 Starting ImageMagick WebGUI Backend...")
     # Database tables are created by init_db.py before uvicorn starts
+    settings.jwt_secret = await resolve_jwt_secret(settings.jwt_secret, async_session_maker)
     print("✅ Ready to handle requests")
     
     yield

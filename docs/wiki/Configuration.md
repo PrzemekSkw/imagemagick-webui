@@ -15,8 +15,8 @@ DATABASE_URL=postgresql+asyncpg://imagemagick:imagemagick@db:5432/imagemagick
 # ===================
 # Security
 # ===================
-# IMPORTANT: Change this in production!
-SECRET_KEY=your-super-secret-key-change-me-in-production
+# Signs login tokens. Empty: a random key is created on first start.
+JWT_SECRET=
 
 # JWT token expiration (minutes)
 ACCESS_TOKEN_EXPIRE_MINUTES=60
@@ -99,11 +99,11 @@ DATABASE_URL=postgresql+asyncpg://user:pass@host:5432/dbname
 ### Security Settings
 
 ```env
-SECRET_KEY=your-secret-key
+JWT_SECRET=
 ACCESS_TOKEN_EXPIRE_MINUTES=60
 ```
 
-**Important:** Always change `SECRET_KEY` in production!
+When `JWT_SECRET` is empty, a random key is created on first start and kept in the database.
 
 Generate a secure key:
 ```bash
@@ -149,7 +149,6 @@ version: '3.8'
 services:
   app:
     environment:
-      - SECRET_KEY=my-production-secret
       - MAX_UPLOAD_SIZE=100MB
     ports:
       - "8080:3000"  # Change frontend port
@@ -170,8 +169,8 @@ services:
 ### Recommended Production Settings
 
 ```env
-# Strong secret key
-SECRET_KEY=<generated-64-char-hex>
+# Empty: automatic random key
+JWT_SECRET=
 
 # Shorter token expiry
 ACCESS_TOKEN_EXPIRE_MINUTES=30
@@ -187,7 +186,7 @@ DEBUG=false
 
 ### Security Checklist
 
-- [ ] Changed `SECRET_KEY`
+- [ ] `JWT_SECRET` is empty (automatic key) or your own random value
 - [ ] Set strong database password
 - [ ] Configured HTTPS (reverse proxy)
 - [ ] Set up firewall rules

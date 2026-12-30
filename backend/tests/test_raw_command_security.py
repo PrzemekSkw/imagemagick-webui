@@ -10,6 +10,8 @@ Run:  pytest backend/tests/test_raw_command_security.py -v
 """
 import os
 import asyncio
+import shutil
+import subprocess
 
 import pytest
 
@@ -83,3 +85,69 @@ def test_user_cannot_raise_resource_limits(svc):
     argv, error = _build(svc, "{input} -limit memory 64GB {output}")
     assert argv == []
     assert "limit" in error.lower()
+
+
+@pytest.mark.parametrize("cmd", [
+    "{input} png:/app/uploads/1/*.png {output}",           # read with a coder prefix
+    "{input} PNG:/app/uploads/1/*.png {output}",
+    "{input} other.png {output}",                          # a bare word is a file name
+    "{input} *.png {output}",
+    "{input} -negate {output} png:/app/uploads/1/a.png",   # write to a second file
+    "{input} {output} -resize 50%",
+    "{input} {output} {input}",
+    "{input} -resize png:/app/uploads/1/a.png {output}",   # path as a flag value
+    "{input} -flip png:/app/uploads/1/a.png {output}",     # flag that takes no value
+    "{input} -resize 50% x.png {output}",                  # one value too many
+    "{input} -annotate +0+4 text png:/a/b.png {output}",
+    "{input} -annotate +0+4 '*.png' {output}",             # expanded in any argument
+    "{input} -annotate +0+4 '%[fx:1]' {output}",
+    "{input} -resize {output}",                            # missing value
+    "{input} -resize -flip {output}",
+    "{input} -resize '' {output}",
+])
+def test_only_the_given_files_can_be_named(svc, cmd):
+    argv, error = _build(svc, cmd)
+    assert argv == []
+    assert error
+
+
+@pytest.mark.parametrize("cmd", [
+    "{input} -resize 800x600 -quality 85 -sharpen 0x1 {output}",
+    "magick {input} -sepia-tone 80% -modulate 95,80,100 -blur 0x0.5 {output}",
+    "{input} -resize '1200x1200>' -strip {output}",
+    "{input} -crop 100x100+10+10 +repage {output}",
+    "{input} -rotate -5 -background none {output}",
+    "{input} -fill 'rgba(0,0,0,0.5)' -bordercolor '#000000' -border 10x10 {output}",
+    "-density 150 {input} -flatten {output}",
+    "{input} -gravity south -pointsize 24 -annotate +10+10 'Zdjęcie 12:30, a/b' {output}",
+])
+def test_normal_commands_still_work(svc, cmd):
+    argv, error = _build(svc, cmd)
+    assert error == ""
+    assert argv[-1] == "/work/out.png"
+
+
+@pytest.mark.skipif(not shutil.which("convert"), reason="needs ImageMagick")
+def test_flag_value_counts_match_imagemagick(tmp_path):
+    """A wrong count would let a value be read as a file name."""
+    values = {
+        "-type": "TrueColor", "-compress": "None", "-quantize": "RGB",
+        "-dither": "None", "-alpha": "off", "-gravity": "center",
+        "-colorspace": "sRGB", "-fill": "red", "-background": "red",
+        "-bordercolor": "red", "-transparent": "red", "-format": "x",
+        "-fuzz": "1%", "-deskew": "40%", "-sepia-tone": "80%", "-density": "72",
+        "-crop": "4x4+0+0", "-modulate": "100", "-level": "0", "-depth": "8", "-quality": "80",
+    }
+    src = tmp_path / "in.png"
+    subprocess.run(["convert", "-size", "8x8", "xc:blue", str(src)], check=True)
+    for flag, count in ImageMagickService.ALLOWED_RAW_FLAGS.items():
+        args = {0: [], 1: [values.get(flag, "1x1")], 2: ["+0+0", "text"]}[count]
+        out = tmp_path / "out.png"
+        run = subprocess.run(
+            ["convert", str(src), flag, *args, str(out)],
+            capture_output=True, text=True, cwd=tmp_path,
+        )
+        # A surplus value shows up as a missing file, a missing one as no output.
+        assert "unable to open image" not in run.stderr, (flag, run.stderr)
+        assert out.exists(), (flag, run.stderr)
+        out.unlink()
