@@ -47,7 +47,7 @@ ImageMagick WebGUI implements multiple security layers:
 
 ### Best Practices
 
-1. **Strong SECRET_KEY:**
+1. **Strong JWT_SECRET** (or leave it empty for an automatic key):
    ```bash
    openssl rand -hex 32
    ```
@@ -299,7 +299,7 @@ app.add_middleware(
 echo ".env" >> .gitignore
 
 # Use strong secrets
-SECRET_KEY=$(openssl rand -hex 32)
+JWT_SECRET=$(openssl rand -hex 32)
 ```
 
 ### Logging
@@ -348,7 +348,7 @@ app = FastAPI(middleware=[
 
 ### Before Deployment
 
-- [ ] Changed `SECRET_KEY`
+- [ ] `JWT_SECRET` is empty (automatic key) or your own random value
 - [ ] Strong database password
 - [ ] HTTPS configured
 - [ ] Rate limiting enabled

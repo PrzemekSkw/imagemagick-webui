@@ -13,8 +13,9 @@ class Settings(BaseSettings):
     # Application
     app_name: str = "ImageMagick WebGUI"
     debug: bool = False
-    secret_key: str = Field(default="supersecretkey_change_in_production_2024")
-    jwt_secret: str = Field(default="jwt_secret_key_change_this_in_production")
+    # Signs login tokens. Empty: a random key is created on first start and kept
+    # in the database, see app/core/jwt_secret.py.
+    jwt_secret: str = ""
     jwt_algorithm: str = "HS256"
     jwt_expiration_hours: int = 24
     
@@ -106,6 +107,7 @@ class Settings(BaseSettings):
     class Config:
         env_file = ".env"
         case_sensitive = False
+        extra = "ignore"
 
 
 settings = Settings()

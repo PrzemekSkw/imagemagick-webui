@@ -16,8 +16,10 @@ services:
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-*}
       - DATABASE_URL=${DATABASE_URL:-postgresql+asyncpg://imagemagick:imagemagick@postgres:5432/imagemagick}
       - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
-      - SECRET_KEY=${SECRET_KEY:-CHANGE_THIS_supersecretkey_production_abc123}
-      - JWT_SECRET=${JWT_SECRET:-CHANGE_THIS_jwt_secret_production_xyz789}
+      # Optional. Empty: a random key is created on first start.
+      - JWT_SECRET=${JWT_SECRET:-}
+      # Terminal mode (raw ImageMagick commands). false = turned off.
+      - ENABLE_RAW_MODE=${ENABLE_RAW_MODE:-true}
       - REQUIRE_LOGIN=${REQUIRE_LOGIN:-true}
       - ALLOW_REGISTRATION=${ALLOW_REGISTRATION:-true}
       - DEFAULT_OUTPUT_FORMAT=${DEFAULT_OUTPUT_FORMAT:-webp}
@@ -76,8 +78,10 @@ services:
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-*}
       - DATABASE_URL=${DATABASE_URL:-postgresql+asyncpg://imagemagick:imagemagick@postgres:5432/imagemagick}
       - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
-      - SECRET_KEY=${SECRET_KEY:-CHANGE_THIS_supersecretkey_production_abc123}
-      - JWT_SECRET=${JWT_SECRET:-CHANGE_THIS_jwt_secret_production_xyz789}
+      # Optional. Empty: a random key is created on first start.
+      - JWT_SECRET=${JWT_SECRET:-}
+      # Terminal mode (raw ImageMagick commands). false = turned off.
+      - ENABLE_RAW_MODE=${ENABLE_RAW_MODE:-true}
       - REQUIRE_LOGIN=${REQUIRE_LOGIN:-true}
       - ALLOW_REGISTRATION=${ALLOW_REGISTRATION:-true}
       - DEFAULT_OUTPUT_FORMAT=${DEFAULT_OUTPUT_FORMAT:-webp}

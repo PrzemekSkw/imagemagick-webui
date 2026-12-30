@@ -70,11 +70,10 @@ We take security seriously. If you discover a security vulnerability, please fol
 
 ## Best Practices for Deployment
 
-1. **Change Default Credentials**
-   ```env
-   SECRET_KEY=generate-a-strong-random-key
-   JWT_SECRET=another-strong-random-key
-   ```
+1. **Login Token Key**
+   - Leave `JWT_SECRET` empty: a random key is created on first start and kept in the database
+   - To set your own, use the output of `openssl rand -hex 32`
+   - Set `ENABLE_RAW_MODE=false` if you do not need terminal mode
 
 2. **Use HTTPS**
    - Always use TLS in production
@@ -97,6 +96,8 @@ We take security seriously. If you discover a security vulnerability, please fol
 We thank the following researchers for responsibly disclosing vulnerabilities:
 
 - [Ahmad Mubarak Alanazi](https://0x4161.github.io): missing access control on image and job routes
+- wakeup-neo47, DarkLycn1976 and tch-moonknight: published token key and file write in terminal mode
+- Shakir Mahmood (drengir1): reading and overwriting files in terminal mode
 
 ---
 

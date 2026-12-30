@@ -57,8 +57,8 @@ nano .env
 
 **Production .env:**
 ```env
-# Security - CHANGE THESE!
-SECRET_KEY=your-64-char-random-string-here
+# Security. Empty: a random key is created on first start.
+JWT_SECRET=
 DATABASE_URL=postgresql+asyncpg://imagemagick:secure_password@db:5432/imagemagick
 
 # ImageMagick
@@ -368,7 +368,7 @@ services:
 
 ## Security Checklist
 
-- [ ] Changed default `SECRET_KEY`
+- [ ] `JWT_SECRET` is empty (automatic key) or your own random value
 - [ ] Strong database password
 - [ ] HTTPS enabled
 - [ ] Firewall configured (only 80, 443 open)

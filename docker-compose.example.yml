@@ -28,8 +28,8 @@ services:
       - REDIS_URL=redis://redis:6379/0
       
       # Security (CHANGE IN PRODUCTION!)
-      - SECRET_KEY=CHANGE_THIS_supersecretkey_production_abc123
-      - JWT_SECRET=CHANGE_THIS_jwt_secret_production_xyz789
+      # Optional. Empty: a random key is created on first start.
+      - JWT_SECRET=${JWT_SECRET:-}
       
       # Authentication
       # Secure defaults: login required, self-service signup OFF. Only relax

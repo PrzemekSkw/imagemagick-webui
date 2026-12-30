@@ -37,6 +37,9 @@ def get_password_hash(password: str) -> str:
 
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
     """Create a JWT access token"""
+    if not settings.jwt_secret:
+        raise RuntimeError("JWT secret is not initialised")
+    
     to_encode = data.copy()
     
     if expires_delta:
@@ -55,6 +58,9 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
 
 def verify_token(token: str) -> Optional[dict]:
     """Verify and decode a JWT token"""
+    if not settings.jwt_secret:
+        return None
+    
     try:
         payload = jwt.decode(
             token, 

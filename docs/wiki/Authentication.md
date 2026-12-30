@@ -250,10 +250,7 @@ Sessions are stateless (JWT):
 
 ### Force Logout All
 
-Change `SECRET_KEY` in environment:
-```env
-SECRET_KEY=new-secret-key
-```
+Set `JWT_SECRET` in the environment to a new value, the output of `openssl rand -hex 32`, and restart.
 
 All existing tokens become invalid.
 
@@ -294,7 +291,7 @@ All existing tokens become invalid.
 2. **HTTPS in production** - Always encrypt traffic
 3. **Short token expiry** - 30-60 minutes recommended
 4. **Monitor logs** - Watch for failed login attempts
-5. **Regular key rotation** - Change SECRET_KEY periodically
+5. **Regular key rotation** - Change `JWT_SECRET` periodically
 
 ---
 

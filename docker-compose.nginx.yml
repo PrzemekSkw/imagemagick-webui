@@ -26,8 +26,8 @@ services:
       - ALLOWED_ORIGINS=*
       - DATABASE_URL=postgresql+asyncpg://imagemagick:imagemagick@postgres:5432/imagemagick
       - REDIS_URL=redis://redis:6379/0
-      - SECRET_KEY=${SECRET_KEY:-supersecretkey_change_in_production_2024}
-      - JWT_SECRET=${JWT_SECRET:-jwt_secret_key_change_this_in_production}
+      # Optional. Empty: a random key is created on first start.
+      - JWT_SECRET=${JWT_SECRET:-}
       - REQUIRE_LOGIN=${REQUIRE_LOGIN:-true}
       - ALLOW_REGISTRATION=${ALLOW_REGISTRATION:-false}
       - ENABLE_RAW_MODE=${ENABLE_RAW_MODE:-true}
